@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="114" height="25" viewBox="0 0 114 25" role="img" aria-labelledby="title">
+  <title id="title">Tests 19 passed</title>
+  <rect width="114" height="25" rx="5" fill="#E7C8A8"/>
+  <path d="M5 0h42v25H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5Z" fill="#302722"/>
+  <g font-family="Arial, sans-serif" font-size="11" font-weight="700" text-anchor="middle">
+    <text x="23.5" y="16" fill="#F7F3ED">Tests</text>
+    <text x="80.5" y="16" fill="#201B18">19 passed</text>
+  </g>
+</svg>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="486" viewBox="0 0 690 486" role="img" aria-labelledby="title description">
+  <title id="title">CAYFFEIN inference pipeline</title>
+  <desc id="description">Validate the 14 inputs, transform them with the frozen preprocessor into 25 processed features, run Histogram Gradient Boosting, and decode the four class probabilities.</desc>
+  <rect x="1" y="1" width="688" height="484" rx="18" fill="#F7F3ED" stroke="#DBC8B6" stroke-width="2"/>
+  <g stroke="#946443" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M58 62v360"/>
+    <path d="m52 104 6 6 6-6m-12 90 6 6 6-6m-12 90 6 6 6-6m-12 90 6 6 6-6"/>
+  </g>
+  <g fill="#946443">
+    <circle cx="58" cy="62" r="8"/><circle cx="58" cy="152" r="8"/><circle cx="58" cy="242" r="8"/><circle cx="58" cy="332" r="8"/><circle cx="58" cy="422" r="8"/>
+  </g>
+  <g fill="#FFFCF8" stroke="#DBC8B6">
+    <rect x="92" y="25" width="560" height="74" rx="11"/><rect x="92" y="115" width="560" height="74" rx="11"/>
+    <rect x="92" y="205" width="560" height="74" rx="11"/><rect x="92" y="295" width="560" height="74" rx="11"/>
+    <rect x="92" y="385" width="560" height="74" rx="11"/>
+  </g>
+  <g font-family="Arial, sans-serif">
+    <g fill="#201B18" font-size="25" font-weight="700">
+      <text x="112" y="55">14 validated inputs</text>
+      <text x="112" y="145">Frozen preprocessing</text>
+      <text x="112" y="235">25 processed features</text>
+      <text x="112" y="325">Histogram Gradient Boosting</text>
+      <text x="112" y="415">Four class probabilities</text>
+    </g>
+    <g fill="#674936" font-size="19">
+      <text x="112" y="81">Includes post-consumption measurements</text>
+      <text x="112" y="171">Impute, scale and one-hot encode</text>
+      <text x="112" y="261">Original feature representation</text>
+      <text x="112" y="351">Run the frozen classifier</text>
+      <text x="112" y="441">Decode labels and select the top score</text>
+    </g>
+  </g>
+</svg>
