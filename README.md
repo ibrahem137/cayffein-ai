@@ -10,7 +10,7 @@ A research dashboard for comparing feature representations and running four-clas
   <img src="docs/assets/badges/python.svg" alt="Python 3.13">
   <img src="docs/assets/badges/streamlit.svg" alt="Streamlit 1.45.1">
   <img src="docs/assets/badges/scikit-learn.svg" alt="scikit-learn 1.8.0">
-  <a href="PRODUCTION_QA.md"><img src="docs/assets/badges/tests.svg" alt="19 automated tests passed"></a>
+  <a href="PERFORMANCE_QA.md"><img src="docs/assets/badges/tests.svg" alt="22 automated tests passed"></a>
   <a href="https://cayffein-ai.streamlit.app/"><img src="docs/assets/badges/deployment.svg" alt="Public Streamlit deployment is live"></a>
 </p>
 
@@ -31,7 +31,7 @@ CAYFFEIN explores whether baseline habits, caffeine intake, and recorded post-co
 | View | What it shows |
 | --- | --- |
 | Overview and Data Explorer | Held-out metrics, class balance, and filters for feature distributions and correlations |
-| Model Evaluation Lab | Archived validation and PCA comparisons, plus a separate held-out tab with confusion, ROC, and permutation evidence |
+| Model Evaluation Lab | Archived validation and PCA comparisons, plus a separate held-out view with confusion, ROC, and permutation evidence |
 | Autoencoder Research | The 25-to-8 latent architecture and archived reconstruction loss curves |
 | Live Prediction | Four simulated scenarios, manual entry, and the model probabilities for all four classes |
 | About & Methodology | Split, model selection, responsible use, and contribution attribution |
@@ -40,7 +40,7 @@ CAYFFEIN explores whether baseline habits, caffeine intake, and recorded post-co
 
 ## Application gallery
 
-Captured from the production app in signed-out Chrome. Select an image to open its full-resolution view.
+Captured in Chrome. Data Explorer, both evaluation views, and the prediction results show the optimized local candidate awaiting release. The other captures show the public deployment. Select an image to open its full-resolution view.
 
 <details>
 <summary>Explore the data and evaluation pages</summary>
@@ -51,7 +51,7 @@ Captured from the production app in signed-out Chrome. Select an image to open i
 
 **Model Evaluation Lab** · Archived original-feature and autoencoder comparisons alongside the separate PCA validation table.
 
-[![Model Evaluation Lab validation tab showing archived macro F1 comparisons and eight-component PCA results](docs/assets/screenshots/evaluation-validation.png)](docs/assets/screenshots/evaluation-validation.png)
+[![Model Evaluation Lab validation view showing archived macro F1 comparisons and eight-component PCA results](docs/assets/screenshots/evaluation-validation.png)](docs/assets/screenshots/evaluation-validation.png)
 
 **Held-out test** · Metric cards, observed-versus-predicted counts, per-class results, and ROC and permutation plots.
 
@@ -70,7 +70,7 @@ Captured from the production app in signed-out Chrome. Select an image to open i
 
 [![Live Prediction form with the Mild Afternoon Fatigue simulated scenario loaded before submission](docs/assets/screenshots/live-prediction-before.png)](docs/assets/screenshots/live-prediction-before.png)
 
-**After submission** · The deployed classifier returns Mild Afternoon Fatigue at 97.86%, with four labeled probabilities.
+**After submission** · The frozen classifier returns Mild Afternoon Fatigue at 97.86%, with four labeled probabilities.
 
 [![Successful Mild Afternoon Fatigue prediction showing 97.86 percent, a four-class probability chart, and an expanded score table](docs/assets/screenshots/live-prediction-result.png)](docs/assets/screenshots/live-prediction-result.png)
 
@@ -169,6 +169,7 @@ cayffein-ai/
 ├── .gitignore
 ├── docs/assets/               # SVGs, badges, and production screenshots
 ├── PRODUCTION_QA.md           # Hosted acceptance evidence
+├── PERFORMANCE_QA.md          # Candidate benchmarks and responsive checks
 └── README.md
 ```
 
@@ -202,7 +203,7 @@ If the Windows launcher is unavailable, create the environment by running `-m ve
 
 ### Automated tests
 
-The authorized development suite passed **19 tests** against the release. It covers the data and bundle, validation, probability mapping, all six pages, the evaluation tabs, and prediction workflows. With the separately maintained test directory available, run the following from the release root in the active environment.
+The authorized development suite passed **22 tests** against the optimized candidate. It covers the data and bundle, validation, probability mapping, all six pages, both evaluation views, sorting, compact chart statistics, and prediction workflows. With the separately maintained test directory available, run the following from the release root in the active environment.
 
 ```bash
 python -m pip install pytest==9.0.2
@@ -210,6 +211,8 @@ python -m pytest -q -p no:cacheprovider --import-mode=importlib /path/to/authori
 ```
 
 Replace `/path/to/authorized-tests` with the directory containing the authorized suite. The GitHub release includes runtime files and the [production QA record](PRODUCTION_QA.md).
+
+See [Performance and responsive QA](PERFORMANCE_QA.md) for the candidate measurements and browser checks.
 
 ### Deployment
 

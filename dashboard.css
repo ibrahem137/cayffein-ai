@@ -30,7 +30,7 @@
 }
 .cayffein-hero h1 {
   color: inherit;
-  font: bold clamp(2.4rem, 7vw, 5rem)/1 Georgia, serif;
+  font: bold clamp(2rem, 7vw, 5rem)/1 Georgia, serif;
   letter-spacing: -.045em;
   margin: .55rem 0 1.1rem;
   padding: 0;
@@ -75,3 +75,85 @@
   padding: .35rem 0 .6rem;
 }
 .cayffein-result p { margin: 0; }
+
+.cayffein-table-frame {
+  container-type: inline-size;
+  min-width: 0;
+  margin: .25rem 0 .55rem;
+  border: 1px solid #dfd1c5;
+  border-radius: .65rem;
+  overflow: hidden;
+  background: #fffaf4;
+  color: #201b18;
+}
+.cayffein-table-frame .cayffein-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: .88rem;
+  line-height: 1.45;
+}
+.cayffein-table-frame :is(th, td) {
+  padding: .65rem .75rem;
+  text-align: left;
+  vertical-align: middle;
+  border: 0;
+  border-bottom: 1px solid #e8dbcf;
+  overflow-wrap: anywhere;
+}
+.cayffein-table-frame thead th {
+  background: #eee5da;
+  color: #59473b;
+  font-weight: 700;
+}
+.cayffein-table-frame th[scope="row"] { font-weight: 650; }
+.cayffein-table-frame tbody tr:nth-child(even) { background: #f7f3ed; }
+.cayffein-table-frame tbody tr:last-child > * { border-bottom: 0; }
+.cayffein-table-frame thead th:first-child { width: 31%; }
+.cayffein-table-frame [aria-label="Archived validation leaderboard"] thead th:first-child { width: 25%; }
+.cayffein-table-frame [aria-label="Archived validation leaderboard"] thead th:nth-child(2) { width: 18%; }
+.cayffein-table-frame .cayffein-table:not(.cayffein-table--stacked) thead th:first-child { width: 62%; }
+.cayffein-table-frame .cayffein-table:not(.cayffein-table--stacked) thead th:last-child { text-align: right; }
+.cayffein-table-frame .cayffein-number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cayffein-table-frame thead .cayffein-number { white-space: normal; }
+.cayffein-cell-label { display: none; }
+
+@container (max-width: 720px) {
+  .cayffein-table--stacked,
+  .cayffein-table--stacked tbody { display: block; }
+  .cayffein-table--stacked thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .cayffein-table-frame .cayffein-table--stacked tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .55rem .85rem;
+    margin-bottom: .6rem;
+    padding: .75rem .85rem;
+    border: 1px solid #dfd1c5;
+    border-radius: .65rem;
+    background: #fffaf4;
+  }
+  .cayffein-table-frame .cayffein-table--stacked tr:last-child { margin-bottom: 0; }
+  .cayffein-table-frame .cayffein-table--stacked :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .cayffein-table--stacked tr > :not(.cayffein-number) { grid-column: 1 / -1; }
+  .cayffein-table--stacked .cayffein-cell-label {
+    display: block;
+    color: #59473b;
+    font-size: .78rem;
+    font-weight: 650;
+    white-space: normal;
+  }
+}

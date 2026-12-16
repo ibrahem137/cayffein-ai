@@ -2,9 +2,12 @@
 
 import json
 from html import escape
+from textwrap import wrap
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 from inference import ROOT, load_bundle, predict
@@ -58,9 +61,25 @@ INPUT_GROUPS = {
     },
 }
 FIELD_LABELS = {key: item[0] for group in INPUT_GROUPS.values() for key, item in group.items()}
+VALIDATION_VIEW = "Validation comparisons"
+TEST_VIEW = "Reproduced held-out test"
+VALIDATION_SORTS = {
+    "Macro F1": "F1_macro",
+    "Accuracy": "Accuracy",
+    "Macro precision": "Precision_macro",
+    "Macro recall": "Recall_macro",
+    "Macro OvR AUC": "ROC_AUC_OVR",
+}
+CORRELATION_LABELS = {
+    "age": "Age", "baseline_anxiety_score": "Base anxiety", "prior_sleep_hours": "Sleep",
+    "daily_hydration_liters": "Hydration", "caffeine_mg": "Dose", "sugar_grams": "Sugar",
+    "consumption_duration_min": "Duration", "heart_rate_spike_bpm": "HR increase",
+    "jitters_intensity_score": "Jitters", "acute_anxiety_score": "Acute anxiety",
+}
+SHORT_CLASS_TICKS = ["<br>".join(wrap(name, 14)) for name in SHORT_CLASS.values()]
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def data():
     return pd.read_csv(ROOT / "data.csv")
 
@@ -70,25 +89,25 @@ def bundle():
     return load_bundle()
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def table(name, index_col=None):
     return pd.read_csv(ARTIFACTS / name, index_col=index_col)
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def test_metrics():
     return json.loads((ARTIFACTS / "metrics.json").read_text(encoding="utf-8"))
 
 
 def chart(fig, height=355, key=None):
     fig.update_layout(
-        template="plotly_white",
+        template="none",
         height=height,
         paper_bgcolor="#F7F3ED",
         plot_bgcolor="#FFFAF4",
         font={"family": "Arial, sans-serif", "size": 13, "color": "#201B18"},
         margin={"l": 12, "r": 20, "t": 20, "b": 12},
-        legend={"orientation": "h", "y": -0.22, "title_text": ""},
+        legend={"orientation": "h", "y": 1.03, "yanchor": "bottom", "title_text": ""},
         hoverlabel={"bgcolor": "#FFFAF4"},
     )
     fig.update_xaxes(gridcolor="#E9DED3", automargin=True)
@@ -106,10 +125,53 @@ def class_bars(frame, value, axis_label, *, probability=False):
     value_format = ".2%" if probability else ",d"
     fig.update_traces(hovertemplate=f"%{{customdata[0]}}<br>%{{x:{value_format}}}<extra></extra>")
     fig.update_layout(showlegend=False, bargap=0.35)
-    fig.update_yaxes(categoryorder="array", categoryarray=list(reversed(SHORT_CLASS.values())))
+    fig.update_yaxes(
+        categoryorder="array", categoryarray=list(reversed(SHORT_CLASS.values())),
+        tickvals=list(SHORT_CLASS.values()), ticktext=SHORT_CLASS_TICKS,
+    )
     if probability:
         fig.update_xaxes(range=[0, 1], tickformat=".0%", dtick=0.25)
     return fig
+
+
+def scientific_table(frame, label, formats, *, stacked=True):
+    """Render a read-only table with real headers and a narrow-screen row layout."""
+    headings = [escape(str(column)) for column in frame.columns]
+    formatters = [formats.get(column, str) for column in frame.columns]
+    numeric_classes = [' class="cayffein-number"' if formatter is not str else "" for formatter in formatters]
+    header = "".join(
+        f'<th scope="col" role="columnheader"{kind}>{name}</th>'
+        for name, kind in zip(headings, numeric_classes, strict=True)
+    )
+    rows = []
+    for row in frame.itertuples(index=False, name=None):
+        cells = [f'<th scope="row" role="rowheader">{escape(str(row[0]))}</th>']
+        for heading, value, formatter, number in zip(
+            headings[1:], row[1:], formatters[1:], numeric_classes[1:], strict=True
+        ):
+            cells.append(
+                f'<td role="cell"{number}><span class="cayffein-cell-label" aria-hidden="true">{heading}</span>'
+                f'{escape(formatter(value))}</td>'
+            )
+        rows.append('<tr role="row">' + "".join(cells) + "</tr>")
+    layout = " cayffein-table--stacked" if stacked else ""
+    st.html(
+        f'<div class="cayffein-table-frame"><table class="cayffein-table{layout}" '
+        f'role="table" aria-label="{escape(label)}"><thead role="rowgroup"><tr role="row">{header}</tr></thead>'
+        f'<tbody role="rowgroup">{"".join(rows)}</tbody></table></div>'
+    )
+
+
+@st.cache_data(show_spinner=False)
+def dataset_profile():
+    df = data()
+    numeric = [col for col in FIELD_LABELS if pd.api.types.is_numeric_dtype(df[col])]
+    categories = [col for col in FIELD_LABELS if col not in numeric]
+    return {
+        "counts": df[TARGET].value_counts().rename_axis("Class").reset_index(name="Records"),
+        "records": len(df), "missing": df.isna().sum().sum(), "duplicates": df.duplicated().sum(),
+        "sources": sorted(df[SOURCE].unique()), "numeric": numeric, "categories": categories,
+    }
 
 
 def steps(items, emphasis=None):
@@ -134,7 +196,7 @@ def metric_cards(metrics):
 
 
 def overview():
-    df = data()
+    profile = dataset_profile()
     st.html('''
         <section class="cayffein-hero">
           <p class="cayffein-kicker">Caffeine crash risk prediction</p>
@@ -152,9 +214,8 @@ def overview():
     left, right = st.columns([1.2, 1], gap="large")
     with left:
         st.subheader("Class distribution")
-        counts = df[TARGET].value_counts().rename_axis("Class").reset_index(name="Records")
-        chart(class_bars(counts, "Records", "Simulated records"), height=275)
-        st.caption(f"{len(df):,} records across four observed dataset classes.")
+        chart(class_bars(profile["counts"], "Records", "Simulated records"), height=275)
+        st.caption(f"{profile['records']:,} records across four observed dataset classes.")
     with right:
         st.subheader("Research pipeline")
         steps([
@@ -165,52 +226,118 @@ def overview():
         ], emphasis="Evaluate")
 
 
-def data_explorer():
+def box_statistics(values):
+    # Plotly's default linear quartiles interpolate at n*p - 0.5.
+    q1, median, q3 = np.quantile(values, [0.25, 0.5, 0.75], method="hazen")
+    spread = 1.5 * (q3 - q1)
+    inliers = values[(values >= q1 - spread) & (values <= q3 + spread)]
+    return q1, median, q3, inliers.min(), inliers.max()
+
+
+def compact_distributions(filtered, predictor):
+    hist = go.Figure()
+    box = go.Figure()
+    edges = np.histogram_bin_edges(filtered[predictor], bins=28)
+    intervals = np.column_stack((edges[:-1], edges[1:]))
+    medians = {}
+    for name in CLASSES:
+        values = filtered.loc[filtered[TARGET] == name, predictor].to_numpy()
+        if not values.size:
+            continue
+        counts, _ = np.histogram(values, bins=edges)
+        hist.add_bar(
+            name=name, x=intervals.mean(axis=1), y=counts, width=np.diff(edges),
+            customdata=intervals, marker_color=CLASS_COLOR[name], opacity=0.65,
+            hovertemplate="%{customdata[0]:.4g}–%{customdata[1]:.4g}<br>Records: %{y}",
+        )
+        q1, median, q3, low, high = box_statistics(values)
+        medians[name] = median
+        box.add_box(
+            name=name, y=[SHORT_CLASS[name]], orientation="h", marker_color=CLASS_COLOR[name],
+            q1=[q1], median=[median], q3=[q3], lowerfence=[low], upperfence=[high], boxpoints=False,
+        )
+    hist.update_layout(barmode="overlay", xaxis_title=FIELD_LABELS[predictor], yaxis_title="Records per bin")
+    box.update_layout(showlegend=False, xaxis_title=FIELD_LABELS[predictor])
+    box.update_yaxes(
+        categoryorder="array", categoryarray=list(SHORT_CLASS.values()),
+        tickvals=list(SHORT_CLASS.values()), ticktext=SHORT_CLASS_TICKS,
+    )
+    return hist, box, medians
+
+
+@st.cache_data(max_entries=32, show_spinner=False)
+def explorer_figures(classes, sources, predictor, category):
     df = data()
+    profile = dataset_profile()
+    filtered = df.loc[df[TARGET].isin(classes) & df[SOURCE].isin(sources or profile["sources"])]
+    if filtered.empty:
+        return None
+
+    hist, box, medians = compact_distributions(filtered, predictor)
+    grouped = filtered.groupby([category, TARGET]).size().reset_index(name="Records")
+    categories = grouped[category].unique().tolist()
+    categories_chart = px.bar(
+        grouped, x="Records", y=category, color=TARGET, color_discrete_map=CLASS_COLOR,
+        category_orders={TARGET: list(CLASSES)}, orientation="h", barmode="stack", labels={category: ""},
+    )
+    categories_chart.update_yaxes(
+        tickvals=categories, ticktext=["<br>".join(wrap(item, 16)) for item in categories], tickfont_size=11,
+    )
+    corr = filtered[profile["numeric"]].rename(columns=FIELD_LABELS).corr()
+    heatmap = px.imshow(
+        corr, zmin=-1, zmax=1, aspect="auto", text_auto=".2f",
+        color_continuous_scale=["#8D4C38", "#FFFAF4", "#4E8069"], labels={"color": "Pearson r"},
+    )
+    labels = [CORRELATION_LABELS[name] for name in profile["numeric"]]
+    heatmap.update_traces(textfont_size=8)
+    heatmap.update_xaxes(tickvals=list(corr.columns), ticktext=labels, tickangle=-55, tickfont_size=10)
+    heatmap.update_yaxes(tickvals=list(corr.index), ticktext=labels, tickfont_size=10)
+    heatmap.update_coloraxes(
+        colorbar={"orientation": "h", "x": 0.5, "xanchor": "center", "y": -0.26,
+                  "yanchor": "top", "thickness": 10, "len": 0.78,
+                  "tickvals": [-1, 0, 1], "tickangle": 0},
+    )
+    winner = max(medians, key=medians.get)
+    return len(filtered), hist, categories_chart, box, heatmap, (winner, medians[winner])
+
+
+def data_explorer():
+    profile = dataset_profile()
     heading("Data Explorer", "Explore distributions and relationships in the simulated dataset.")
     left, right = st.columns(2)
-    sources = sorted(df[SOURCE].unique())
     selected = left.multiselect("Observed crash classes", list(CLASSES), default=list(CLASSES))
-    selected_sources = right.multiselect("Caffeine sources", sources, placeholder="All caffeine sources")
-    filtered = df[df[TARGET].isin(selected) & df[SOURCE].isin(selected_sources or sources)]
-    a, b, c = st.columns(3)
-    a.metric("Matching records", f"{len(filtered):,} / {len(df):,}", border=True)
-    b.metric("Missing cells", f"{df.isna().sum().sum():,}", border=True, help="Full dataset.")
-    c.metric("Duplicate rows", f"{df.duplicated().sum():,}", border=True, help="Full dataset.")
-    if filtered.empty:
+    sources = right.multiselect("Caffeine sources", profile["sources"], placeholder="All caffeine sources")
+    metrics = st.container()
+    st.subheader("Feature distributions")
+    left, right = st.columns(2, gap="large")
+    numeric = profile["numeric"]
+    categories = profile["categories"]
+    predictor = left.selectbox(
+        "Numerical predictor", numeric, index=numeric.index("caffeine_mg"), format_func=FIELD_LABELS.get,
+    )
+    category = right.selectbox(
+        "Categorical predictor", categories, index=categories.index(SOURCE), format_func=FIELD_LABELS.get,
+    )
+    figures = explorer_figures(tuple(selected), tuple(sources), predictor, category)
+    matching = figures[0] if figures else 0
+    with metrics:
+        a, b, c = st.columns(3)
+        a.metric("Matching records", f"{matching:,} / {profile['records']:,}", border=True)
+        b.metric("Missing cells", f"{profile['missing']:,}", border=True, help="Full dataset.")
+        c.metric("Duplicate rows", f"{profile['duplicates']:,}", border=True, help="Full dataset.")
+    if figures is None:
         st.info("Adjust the filters to view matching records.")
         return
 
-    numeric = [col for col in FIELD_LABELS if pd.api.types.is_numeric_dtype(df[col])]
-    categories = [col for col in FIELD_LABELS if col not in numeric]
-    style = {"color": TARGET, "color_discrete_map": CLASS_COLOR, "category_orders": {TARGET: list(CLASSES)}}
-    st.subheader("Feature distributions")
-    left, right = st.columns(2, gap="large")
+    _, hist, categories_chart, box, heatmap, (winner, median) = figures
     with left:
-        n = st.selectbox("Numerical predictor", numeric, index=numeric.index("caffeine_mg"), format_func=FIELD_LABELS.get)
-        hist = px.histogram(filtered, x=n, nbins=28, barmode="overlay", opacity=0.65,
-                            labels={n: FIELD_LABELS[n]}, **style)
-        hist.update_yaxes(title_text="Records per bin")
         chart(hist)
     with right:
-        c = st.selectbox("Categorical predictor", categories, index=categories.index(SOURCE), format_func=FIELD_LABELS.get)
-        grouped = filtered.groupby([c, TARGET]).size().reset_index(name="Records")
-        chart(px.bar(grouped, x="Records", y=c, orientation="h", barmode="stack", labels={c: ""}, **style))
-
+        chart(categories_chart)
     st.subheader("Numerical relationships")
-    box = px.box(filtered.assign(Outcome=filtered[TARGET].map(SHORT_CLASS)), x=n, y="Outcome",
-                 orientation="h", labels={n: FIELD_LABELS[n], "Outcome": ""}, points=False,
-                 **(style | {"category_orders": {"Outcome": list(SHORT_CLASS.values())}}))
-    chart(box.update_layout(showlegend=False), height=305)
-    medians = filtered.groupby(TARGET)[n].median().sort_values(ascending=False)
-    st.caption(f"In this selection, {medians.index[0]} has the highest median for {FIELD_LABELS[n].lower()} ({medians.iloc[0]:g}). These are descriptive associations in simulated records.")
-
+    chart(box, height=305)
+    st.caption(f"In this selection, {winner} has the highest median for {FIELD_LABELS[predictor].lower()} ({median:g}). These are descriptive associations in simulated records.")
     st.subheader("Predictor correlation")
-    corr = filtered[numeric].rename(columns=FIELD_LABELS).corr()
-    heatmap = px.imshow(corr, zmin=-1, zmax=1, aspect="auto", text_auto=".2f",
-                       color_continuous_scale=["#8D4C38", "#FFFAF4", "#4E8069"],
-                       labels={"color": "Pearson r"})
-    heatmap.update_xaxes(tickangle=-60)
     chart(heatmap, height=485)
     st.caption("Pearson correlation describes linear association in the filtered records. Constant or insufficient observations leave cells blank.")
 
@@ -219,68 +346,124 @@ def validation_table():
     return table("notebook_validation.csv", index_col=0)
 
 
+@st.cache_data(show_spinner=False)
+def validation_chart():
+    results = validation_table().replace({"Features": {"Original": "Original Features"}})
+    models = results.Model.unique().tolist()
+    return px.bar(
+        results, y="Model", x="F1_macro", color="Features", barmode="group", orientation="h",
+        labels={"F1_macro": "Validation macro F1", "Model": ""},
+        category_orders={"Model": models},
+        color_discrete_map={"Original Features": COFFEE, "Autoencoder": SAGE},
+    ).update_xaxes(range=[0, 1]).update_yaxes(
+        autorange="reversed", tickvals=models, ticktext=["<br>".join(wrap(name, 16)) for name in models],
+    )
+
+
+@st.fragment
+def validation_leaderboard():
+    order = st.selectbox("Sort validation by", list(VALIDATION_SORTS), key="validation_order")
+    results = validation_table().sort_values(VALIDATION_SORTS[order], ascending=False, kind="stable")
+    results = results.replace({"Features": {"Original": "Original Features"}}).rename(columns={
+        "Features": "Representation",
+        **{key: heading for heading, key in VALIDATION_SORTS.items()},
+    })
+    scientific_table(
+        results, "Archived validation leaderboard",
+        {heading: lambda value: f"{value:.4f}" for heading in VALIDATION_SORTS},
+    )
+
+
+def validation_comparisons():
+    st.subheader("Archived Original Features vs. Autoencoder")
+    st.caption("Original team notebook · 1,280 validation records · ranked by macro F1, with macro OvR AUC as tie-breaker.")
+    chart(validation_chart(), height=330)
+    validation_leaderboard()
+    results = validation_table()
+    winner = results.iloc[0]
+    runner = results.iloc[1]
+    st.write(f"Histogram Gradient Boosting on original features led by validation macro F1 "
+             f"({winner.F1_macro:.4f} versus {runner.F1_macro:.4f} for the runner-up). "
+             "The selected classifier was then refit on the transformed training and validation rows.")
+    st.subheader("Eight-component PCA baseline")
+    st.caption("Separate experiment · same 1,280 validation records · macro F1 for both representations.")
+    if (ARTIFACTS / "pca_validation.csv").is_file():
+        scientific_table(
+            table("pca_validation.csv"), "PCA validation comparison",
+            {name: lambda value: f"{value:.8f}" for name in ("Original Features", "PCA (8 components)")},
+        )
+        st.write("The preprocessing and PCA fits used the 5,120 training records. "
+                 "Only Histogram Gradient Boosting and Logistic Regression were compared in this experiment. "
+                 "The PCA experiment left the held-out test set untouched.")
+    else:
+        st.info("The saved PCA comparison is unavailable.")
+
+
+@st.cache_data(show_spinner=False)
+def held_out_charts():
+    confusion = table("confusion.csv", index_col=0).loc[list(CLASSES), list(CLASSES)]
+    confusion = confusion.rename(index=SHORT_CLASS, columns=SHORT_CLASS)
+    matrix = px.imshow(
+        confusion, text_auto=True, aspect="auto", labels={"x": "Predicted", "y": "Observed", "color": "Count"},
+        color_continuous_scale=["#FFFAF4", "#D9AE82", "#805035"],
+    )
+    labels = list(SHORT_CLASS.values())
+    ticks = ["<br>".join(wrap(name, 10)) for name in labels]
+    matrix.update_xaxes(tickvals=labels, ticktext=ticks, tickangle=0, tickfont_size=10)
+    matrix.update_yaxes(tickvals=labels, ticktext=SHORT_CLASS_TICKS, tickfont_size=10)
+    matrix.update_coloraxes(
+        colorbar={"orientation": "h", "x": 0.5, "xanchor": "center", "y": -0.24,
+                  "yanchor": "top", "thickness": 10, "len": 0.75,
+                  "tickvals": [0, 150, 300], "tickangle": 0},
+    )
+    roc = table("roc.csv").assign(Outcome=lambda df: df["Class"].map(SHORT_CLASS))
+    curves = px.line(
+        roc, x="FPR", y="TPR", color="Outcome", labels={"FPR": "False positive rate", "TPR": "True positive rate"},
+        color_discrete_map={SHORT_CLASS[name]: color for name, color in CLASS_COLOR.items()},
+    )
+    curves.add_shape(type="line", x0=0, x1=1, y0=0, y1=1, line={"dash": "dash", "color": "#8B7770"})
+    importance = table("importance.csv").head(10).sort_values("importance")
+    bars = px.bar(
+        importance, y="feature", x="importance", orientation="h", color_discrete_sequence=[COFFEE],
+        labels={"feature": "", "importance": "Mean test<br>macro F1 drop"},
+    ).update_yaxes(
+        tickvals=importance.feature.tolist(),
+        ticktext=["<br>".join(wrap(name.replace("_", " "), 20)) for name in importance.feature],
+        tickfont_size=11,
+    )
+    return matrix, curves, bars
+
+
+def held_out_test():
+    matrix, curves, bars = held_out_charts()
+    st.subheader("Held-out test performance")
+    metric_cards(test_metrics())
+    st.caption("Reproduced with the original-feature classifier · 1,600 held-out records.")
+    st.subheader("Confusion matrix")
+    chart(matrix, height=390)
+    st.subheader("Per-class metrics")
+    report = table("report.csv", index_col=0).loc[list(CLASSES)].reset_index(names="Class")
+    report = report.rename(columns={"precision": "Precision", "recall": "Recall", "f1-score": "F1",
+                                    "support": "Test records"})
+    scientific_table(report, "Held-out per-class metrics", {
+        "Precision": lambda value: f"{value:.3f}", "Recall": lambda value: f"{value:.3f}",
+        "F1": lambda value: f"{value:.3f}", "Test records": lambda value: f"{value:,.0f}",
+    })
+    st.subheader("One-vs-rest ROC curves")
+    chart(curves, height=380)
+    st.subheader("Permutation importance")
+    chart(bars, height=365)
+    st.caption("Top 10 processed features · eight shuffles per feature · seed 42. This measures model reliance under shuffling. It does not establish causal effects or explain a single prediction.")
+
+
 def model_evaluation():
     heading("Model Evaluation Lab", "Compare the selection evidence with diagnostics from the frozen classifier.")
-    validation, test = st.tabs(["Validation comparisons", "Reproduced held-out test"])
-    with validation:
-        results = validation_table().replace({"Features": {"Original": "Original Features"}})
-        st.subheader("Archived Original Features vs. Autoencoder")
-        st.caption("Original team notebook · 1,280 validation records · ranked by macro F1, with macro OvR AUC as tie-breaker.")
-        chart(px.bar(results, y="Model", x="F1_macro", color="Features", barmode="group", orientation="h",
-                     labels={"F1_macro": "Validation macro F1", "Model": ""},
-                     category_orders={"Model": results.Model.unique().tolist()},
-                     color_discrete_map={"Original Features": COFFEE, "Autoencoder": SAGE})
-              .update_xaxes(range=[0, 1]).update_yaxes(autorange="reversed"), height=330)
-        st.dataframe(results.rename(columns={"Features": "Representation", "F1_macro": "Macro F1",
-                     "Precision_macro": "Macro precision", "Recall_macro": "Macro recall",
-                     "ROC_AUC_OVR": "Macro OvR AUC"}), hide_index=True)
-        winner = results.iloc[0]
-        runner = results.iloc[1]
-        st.write(f"Histogram Gradient Boosting on original features led by validation macro F1 "
-                 f"({winner.F1_macro:.4f} versus {runner.F1_macro:.4f} for the runner-up). "
-                 "The selected classifier was then refit on the transformed training and validation rows.")
-        st.subheader("Eight-component PCA baseline")
-        st.caption("Separate experiment · same 1,280 validation records · macro F1 for both representations.")
-        if (ARTIFACTS / "pca_validation.csv").is_file():
-            st.dataframe(table("pca_validation.csv"), hide_index=True, column_config={
-                "Original Features": st.column_config.NumberColumn("Original Features", format="%.8f"),
-                "PCA (8 components)": st.column_config.NumberColumn("PCA (8 components)", format="%.8f"),
-            })
-            st.write("The preprocessing and PCA fits used the 5,120 training records. "
-                     "Only Histogram Gradient Boosting and Logistic Regression were compared in this experiment. "
-                     "The PCA experiment left the held-out test set untouched.")
-        else:
-            st.info("The saved PCA comparison is unavailable.")
-    with test:
-        st.subheader("Held-out test performance")
-        metric_cards(test_metrics())
-        st.caption("Reproduced with the original-feature classifier · 1,600 held-out records.")
-        st.subheader("Confusion matrix")
-        confusion = table("confusion.csv", index_col=0).loc[list(CLASSES), list(CLASSES)]
-        confusion = confusion.rename(index=SHORT_CLASS, columns=SHORT_CLASS)
-        chart(px.imshow(confusion, text_auto=True, aspect="auto", labels={"x": "Predicted", "y": "Observed", "color": "Count"},
-                        color_continuous_scale=["#FFFAF4", "#D9AE82", "#805035"]), height=390)
-        st.subheader("Per-class metrics")
-        report = table("report.csv", index_col=0).loc[list(CLASSES)].reset_index(names="Class")
-        report["support"] = report["support"].astype(int)
-        st.dataframe(report, hide_index=True, column_config={
-            "precision": st.column_config.NumberColumn("Precision", format="%.3f"),
-            "recall": st.column_config.NumberColumn("Recall", format="%.3f"),
-            "f1-score": st.column_config.NumberColumn("F1", format="%.3f"),
-            "support": "Test records",
-        })
-        st.subheader("One-vs-rest ROC curves")
-        roc = table("roc.csv").assign(Outcome=lambda df: df["Class"].map(SHORT_CLASS))
-        fig = px.line(roc, x="FPR", y="TPR", color="Outcome",
-                      labels={"FPR": "False positive rate", "TPR": "True positive rate"},
-                      color_discrete_map={SHORT_CLASS[name]: color for name, color in CLASS_COLOR.items()})
-        fig.add_shape(type="line", x0=0, x1=1, y0=0, y1=1, line={"dash": "dash", "color": "#8B7770"})
-        chart(fig, height=380)
-        st.subheader("Permutation importance")
-        importance = table("importance.csv").head(10).sort_values("importance")
-        chart(px.bar(importance, y="feature", x="importance", orientation="h", color_discrete_sequence=[COFFEE],
-                     labels={"feature": "", "importance": "Mean drop in test macro F1"}), height=365)
-        st.caption("Top 10 processed features · eight shuffles per feature · seed 42. This measures model reliance under shuffling. It does not establish causal effects or explain a single prediction.")
+    view = st.radio("Evaluation view", [VALIDATION_VIEW, TEST_VIEW], horizontal=True,
+                    label_visibility="collapsed", key="evaluation_view")
+    if view == VALIDATION_VIEW:
+        validation_comparisons()
+    else:
+        held_out_test()
 
 
 def autoencoder_research():
@@ -326,6 +509,17 @@ def reset_prediction():
     clear_prediction()
 
 
+def clear_departed_prediction():
+    if st.session_state["page"] != "Live Prediction":
+        st.session_state.pop("prediction_result", None)
+
+
+@st.cache_data(max_entries=4, show_spinner=False)
+def scenario_inputs(scenario, columns):
+    df = data()
+    return df.loc[df[TARGET] == scenario, list(columns)].iloc[0].to_dict()
+
+
 def prediction_field(key, label, step, description, rules, default):
     widget_key = f"input_{key}"
     if "choices" in rules:
@@ -352,9 +546,12 @@ def show_prediction(result, probabilities, observed):
         st.caption(f"Observed label of the selected simulated record: {observed}. The prediction uses the submitted inputs, which may have been edited.")
     chart(class_bars(probabilities, "Probability", "Model probability", probability=True), height=270)
     with st.expander("All four model probabilities"):
-        st.dataframe(probabilities, hide_index=True, column_config={
-            "Probability": st.column_config.NumberColumn("Model probability", format="percent")
-        })
+        scores = probabilities.rename(columns={"Probability": "Model probability"})
+        scientific_table(
+            scores, "Model probabilities",
+            {"Model probability": lambda value: f"{value:.6%}" if value == 0 or value >= 1e-8 else f"{100 * value:.3e}%"},
+            stacked=False,
+        )
     st.caption("The classifier selects the class with the highest output probability. These outputs are conditional on post-consumption measurements and lack clinical calibration.")
 
 
@@ -362,12 +559,11 @@ def live_prediction():
     heading("Live Prediction", "Run the trained classifier with a simulated case or enter all 14 inputs.")
     st.info("This educational demo uses post-consumption heart-rate increase, jitters, and acute anxiety. Use a simulated case to see the full workflow.")
     model_bundle = bundle()
-    df = data()
     left, right = st.columns([3, 1], vertical_alignment="bottom")
     scenario = left.selectbox("Scenario", [MANUAL, *CLASSES], key="scenario", on_change=clear_prediction,
                               format_func=lambda value: value if value == MANUAL else f"Simulated case · {value}")
     right.button("Reset inputs", on_click=reset_prediction)
-    sample = {} if scenario == MANUAL else df.loc[df[TARGET] == scenario, model_bundle["columns"]].iloc[0].to_dict()
+    sample = {} if scenario == MANUAL else scenario_inputs(scenario, tuple(model_bundle["columns"]))
 
     with st.form("prediction"):
         values = {}
@@ -429,7 +625,7 @@ def main():
     st.set_page_config(page_title="CAYFFEIN", page_icon="☕", layout="wide")
     st.html(ROOT / "dashboard.css")
     st.sidebar.html('<div class="cayffein-brand"><strong>CAYFFEIN</strong><small>Group 26 · Samsung Innovation Campus AI 2026</small></div>')
-    page = st.sidebar.radio("Research workspace", PAGES, key="page")
+    page = st.sidebar.radio("Research workspace", PAGES, key="page", on_change=clear_departed_prediction)
     views = dict(zip(PAGES, (overview, data_explorer, model_evaluation, autoencoder_research, live_prediction, methodology)))
     try:
         views[page]()
