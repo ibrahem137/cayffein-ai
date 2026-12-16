@@ -1,0 +1,26 @@
+feature,importance
+caffeine_mg,0.27722669295626745
+sugar_grams,0.2549667056200198
+prior_sleep_hours,0.2541853222010152
+caffeine_tolerance_High,0.12925375776110962
+caffeine_tolerance_Low,0.06292257081916627
+jitters_intensity_score,0.05265719583484092
+daily_hydration_liters,0.024017367103895196
+acute_anxiety_score,0.005936901767250036
+heart_rate_spike_bpm,0.004666971318222191
+cyp1a2_metabolizer_type_Fast,0.0031539717419964836
+caffeine_tolerance_Moderate,0.002513690374672528
+cyp1a2_metabolizer_type_Normal,0.00217732629160218
+age,0.0019988426935858145
+consumption_duration_min,0.0012252213003631635
+cyp1a2_metabolizer_type_Slow,0.0011300487629854888
+primary_caffeine_source_Energy Drink (Sugar-Free),0.0007654673296267622
+gender_Non-Binary,0.0001995529323806089
+primary_caffeine_source_Pre-Workout Supplement,6.366455407505467e-05
+primary_caffeine_source_Matcha / Green Tea,0.0
+gender_Male,-0.0004450265630843303
+primary_caffeine_source_Energy Drink (Full Sugar),-0.0007470035873977515
+primary_caffeine_source_Brewed Drip Coffee,-0.0007658030285178363
+primary_caffeine_source_Espresso / Specialty Drinks,-0.0007759904652654137
+baseline_anxiety_score,-0.0015178289879856366
+gender_Female,-0.00303836115151547
